@@ -79,20 +79,22 @@ html.js #loader{display:flex}
 .ld-count{font-family:var(--serif);font-size:clamp(110px,24vw,340px);line-height:.8;align-self:flex-end;font-variant-numeric:tabular-nums}
 .ld-bar{position:absolute;left:0;bottom:0;height:4px;background:#fff;width:0}
 
-/* cursor */
-.cur,.cur-ring{position:fixed;top:0;left:0;pointer-events:none;z-index:110;border-radius:50%;transform:translate(-50%,-50%)}
-.cur{width:6px;height:6px;background:var(--acc)}
-.cur-ring{
-  width:38px;height:38px;border:1px solid rgba(20,20,24,.32);display:grid;place-items:center;
-  transition:width .38s var(--out),height .38s var(--out),background .25s,border-color .25s;
-  font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#fff;
+/* mouse-following articulated train */
+.train-layer{position:fixed;inset:0;pointer-events:none;z-index:110;overflow:hidden}
+.t-car{
+  position:fixed;left:0;top:0;width:22px;height:13px;border-radius:6px;
+  box-shadow:0 4px 12px rgba(20,20,24,.18);
+  transform-origin:center center;will-change:transform;
 }
-.cur-ring span{opacity:0;transition:opacity .2s;font-weight:500}
-.cur-ring.hover{width:62px;height:62px;background:rgba(67,56,202,.1);border-color:var(--acc)}
-.cur-ring.label{width:92px;height:92px;background:var(--acc);border-color:var(--acc)}
-.cur-ring.label span{opacity:1}
-@media (pointer:coarse){.cur,.cur-ring{display:none}}
-@media (pointer:fine){body,a,button{cursor:none}}
+.t-car.loco{width:28px;height:15px;border-radius:7px 10px 10px 7px;background:linear-gradient(120deg,#312e81,#4338ca)}
+.t-car.loco::after{
+  content:"";position:absolute;right:2px;top:3px;width:5px;height:9px;border-radius:3px;
+  background:#fde68a;box-shadow:0 0 10px #fde68a;
+}
+.t-car:not(.loco)::after{
+  content:"";position:absolute;inset:3px 5px;border-radius:2px;background:rgba(255,255,255,.45);
+}
+@media (pointer:coarse){.train-layer{display:none}}
 
 .skip{position:fixed;left:clamp(20px,4vw,64px);top:-60px;z-index:130;background:var(--acc);color:#fff;padding:10px 16px;border-radius:8px;font-weight:500}
 .skip:focus{top:12px}
@@ -401,17 +403,18 @@ footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:w
 .cmd-item:hover{background:rgba(67,56,202,.08);color:var(--acc)}
 .cmd-item small{font-family:var(--mono);font-size:11px;color:var(--mute)}
 
-/* AI chat assistant & free-roaming Cat Mascot */
+/* AI chat assistant & fixed Cat Mascot */
 .chat-fab{
-  position:fixed;left:0;top:0;z-index:95;width:68px;height:68px;border-radius:22px;
+  position:fixed;right:24px;bottom:22px;z-index:95;width:70px;height:70px;border-radius:22px;
   background:linear-gradient(135deg,#fff,rgba(247,243,235,.95));
   border:1.5px solid rgba(67,56,202,.28);
   display:grid;place-items:center;
   box-shadow:0 20px 48px -10px rgba(67,56,202,.42),0 0 0 4px rgba(67,56,202,.08);
-  transition:box-shadow .3s;
-  will-change:transform;
+  transition:transform .25s var(--out),box-shadow .3s;
+  animation:catFloat 3.4s ease-in-out infinite;
 }
-.chat-fab:hover{box-shadow:0 24px 56px -8px rgba(67,56,202,.6),0 0 0 6px rgba(168,85,247,.18)}
+.chat-fab:hover{transform:translateY(-4px) scale(1.04);box-shadow:0 24px 56px -8px rgba(67,56,202,.6),0 0 0 6px rgba(168,85,247,.18)}
+@keyframes catFloat{0%,100%{bottom:22px}50%{bottom:28px}}
 .cat-svg{width:54px;height:54px;overflow:visible}
 .cat-tail{transform-origin:44px 44px;animation:wag 2.2s ease-in-out infinite}
 @keyframes wag{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(14deg)}}
@@ -470,7 +473,7 @@ footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:w
 </div>
 
 <canvas id="three" aria-hidden="true"></canvas>
-<div class="cur"></div><div class="cur-ring"><span></span></div>
+<div class="train-layer" id="train-layer" aria-hidden="true"></div>
 <div class="progress"></div>
 
 <nav id="nav">
@@ -1091,23 +1094,43 @@ setInterval(() => {
   setTimeout(() => prev.classList.remove('out'), 900);
 }, 2800);
 
-/* ---------- Cursor + Dossier Tilt ---------- */
-let mx = innerWidth / 2, my = innerHeight / 2, rx = mx, ry = my;
-const cur = $('.cur'), ring = $('.cur-ring'), ringSpan = ring.querySelector('span');
-if (FINE) {
-  addEventListener('pointermove', e => {
-    mx = e.clientX; my = e.clientY;
-    cur.style.transform = `translate3d(${mx}px,${my}px,0) translate(-50%,-50%)`;
-    const el = e.target.closest('[data-cursor], a, button');
-    const lbl = el?.dataset?.cursor;
-    ring.classList.toggle('label', Boolean(lbl));
-    ring.classList.toggle('hover', Boolean(el && !lbl));
-    ringSpan.textContent = lbl || '';
+/* ---------- Mouse-Following Articulated Train + Dossier Tilt ---------- */
+let mx = innerWidth / 2, my = innerHeight / 2;
+if (FINE && !RM) {
+  const trainLayer = $('#train-layer');
+  const carColors = ['', '#7c3aed', '#ec4899', '#f97316', '#10b981', '#0284c7'];
+  const cars = carColors.map((col, i) => {
+    const el = document.createElement('div');
+    el.className = 't-car' + (i === 0 ? ' loco' : '');
+    if (i > 0) el.style.background = col;
+    trainLayer.appendChild(el);
+    return { el, x: mx, y: my, ang: 0 };
   });
-  (function loopCur() {
-    rx += (mx - rx) * .18; ry += (my - ry) * .18;
-    ring.style.transform = `translate3d(${rx}px,${ry}px,0) translate(-50%,-50%)`;
-    requestAnimationFrame(loopCur);
+  const trail = Array.from({ length: 120 }, () => ({ x: mx, y: my }));
+  let headX = mx, headY = my;
+
+  addEventListener('pointermove', e => { mx = e.clientX; my = e.clientY; });
+
+  (function loopTrain() {
+    headX += (mx + 22 - headX) * .16;
+    headY += (my + 22 - headY) * .16;
+    if (Math.hypot(headX - trail[0].x, headY - trail[0].y) > 1.2) {
+      trail.unshift({ x: headX, y: headY });
+      if (trail.length > 140) trail.pop();
+    }
+    let ti = 0, acc = 0;
+    cars.forEach((c, idx) => {
+      const targetDist = idx * 24;
+      while (ti < trail.length - 1) {
+        const seg = Math.hypot(trail[ti + 1].x - trail[ti].x, trail[ti + 1].y - trail[ti].y);
+        if (acc + seg >= targetDist) break;
+        acc += seg; ti++;
+      }
+      const p = trail[ti], nxt = trail[Math.max(0, ti - 1)];
+      const ang = Math.atan2(nxt.y - p.y, nxt.x - p.x) * 180 / Math.PI;
+      c.el.style.transform = `translate3d(${(p.x - 12).toFixed(1)}px, ${(p.y - 7).toFixed(1)}px, 0) rotate(${ang.toFixed(1)}deg)`;
+    });
+    requestAnimationFrame(loopTrain);
   })();
 }
 const dos = $('#dossier');
@@ -1186,37 +1209,18 @@ function nextPhrase() {
 }
 setInterval(() => { if (!chat.classList.contains('open')) nextPhrase(); }, 3400);
 
-// Cat mascot smoothly glides along mouse movements (parks in corner when chat is open)
-let catX = innerWidth - 96, catY = innerHeight - 96, tgtCatX = catX, tgtCatY = catY;
+// Fixed cat mascot with eye tracking
 if (FINE && !RM) {
   addEventListener('pointermove', e => {
-    if (!chat.classList.contains('open')) {
-      tgtCatX = Math.min(innerWidth - 88, Math.max(110, e.clientX + 46));
-      tgtCatY = Math.min(innerHeight - 88, Math.max(24, e.clientY + 46));
-    }
     const r = cFab.getBoundingClientRect();
     const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
     const dist = Math.hypot(dx, dy) || 1;
-    const ex = (dx / dist) * 1.6, ey = (dy / dist) * 1.6;
+    const ex = (dx / dist) * 1.8, ey = (dy / dist) * 1.8;
     eyeL.setAttribute('cx', (24 + ex).toFixed(2));
     eyeL.setAttribute('cy', (36 + ey).toFixed(2));
     eyeR.setAttribute('cx', (40 + ex).toFixed(2));
     eyeR.setAttribute('cy', (36 + ey).toFixed(2));
   });
-  (function glideCat(now) {
-    if (chat.classList.contains('open')) {
-      tgtCatX = innerWidth - 92;
-      tgtCatY = innerHeight - 92;
-    }
-    catX += (tgtCatX - catX) * .08;
-    catY += (tgtCatY - catY) * .08;
-    const bob = Math.sin(now * .003) * 4;
-    const tilt = Math.max(-10, Math.min(10, (tgtCatX - catX) * .08));
-    cFab.style.transform = `translate3d(${catX.toFixed(1)}px, ${(catY + bob).toFixed(1)}px, 0) rotate(${tilt.toFixed(1)}deg)`;
-    requestAnimationFrame(glideCat);
-  })(0);
-} else {
-  cFab.style.transform = `translate3d(${catX}px, ${catY}px, 0)`;
 }
 
 function addMsg(txt, who = 'bot') { const d = document.createElement('div'); d.className = `msg ${who}`; d.textContent = txt; cBody.appendChild(d); cBody.scrollTop = cBody.scrollHeight; }
